@@ -54,7 +54,7 @@ class RouterException(Exception):
     pass
 
 
-async def run_router(job: TriageJob, client: genai.Client, model: str = "gemini-2.0-flash-lite") -> RouterOutput:
+async def run_router(job: TriageJob, client: genai.Client, model: str) -> RouterOutput:
     job.status = JobStatus.ROUTING
 
     try:

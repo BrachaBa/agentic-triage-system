@@ -68,7 +68,7 @@ class EvaluatorException(Exception):
 async def run_evaluator(
     job: TriageJob,
     client: genai.Client,
-    model: str = "gemini-2.0-flash-lite",
+    model: str,
 ) -> EvaluatorOutput:
     job.status = JobStatus.EVALUATING
 

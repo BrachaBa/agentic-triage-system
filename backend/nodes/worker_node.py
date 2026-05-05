@@ -54,8 +54,8 @@ class WorkerException(Exception):
 async def run_worker(
     job: TriageJob,
     client: genai.Client,
+    model: str,
     evaluator_feedback: Optional[str] = None,
-    model: str = "gemini-2.0-flash-lite",
 ) -> WorkerOutput:
     job.status = JobStatus.WORKING
 

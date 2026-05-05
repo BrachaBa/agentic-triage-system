@@ -78,7 +78,7 @@ async def _workflow_generator(
 
         yield evt("Worker", "started")
         try:
-            worker_output = await run_worker(job, client, evaluator_feedback, model=settings.gemini_model)
+            worker_output = await run_worker(job, client, settings.gemini_model, evaluator_feedback)
         except WorkerException as e:
             job.status = JobStatus.FAILED
             job.error = str(e)

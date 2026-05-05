@@ -80,14 +80,11 @@ Edit `.env`:
 
 ```env
 GEMINI_API_KEY=your-gemini-api-key
-GEMINI_MODEL=gemini-2.0-flash          # recommended free-tier model
+GEMINI_MODEL=gemini-2.5-flash
 GITHUB_TOKEN=ghp_your-token            # optional — for creating real GitHub issues
 GITHUB_REPO=owner/repo-name            # optional
 ```
 
-> **Free-tier model limits:**  
-> `gemini-2.0-flash` — 15 RPM, 1 500 RPD (recommended)  
-> `gemini-2.5-flash` — 5 RPM, 20 RPD (hits quota quickly)
 
 ### 2. Run without Docker
 
@@ -250,7 +247,7 @@ Tests are fully mocked — no API keys required.
 | Variable | Required | Default | Description |
 |---|---|---|---|
 | `GEMINI_API_KEY` | Yes | — | Google Gemini API key |
-| `GEMINI_MODEL` | No | `gemini-2.0-flash` | Gemini model to use |
+| `GEMINI_MODEL` | No | `gemini-2.5-flash` | Gemini model to use |
 | `GITHUB_TOKEN` | No | — | GitHub personal access token (`issues: write`) |
 | `GITHUB_REPO` | No | — | Target repo in `owner/repo` format |
 | `BACKEND_URL` | No | `http://localhost:8000` | Backend URL for the frontend |
