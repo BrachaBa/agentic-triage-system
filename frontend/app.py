@@ -31,15 +31,16 @@ def submit_message(message: str) -> str:
     return response.json()["job_id"]
 
 
-def stream_events(job_id: str) -> None:
-    placeholder = st.empty()
-
-    with httpx.Client(timeout=None) as client:
-        with client.stream("GET", f"{BACKEND_URL}/triage/stream/{job_id}") as response:
-            for line in response.iter_lines():
-                if not line or line.startswith(":"):
-                    continue
-                if line.startswith("data: "):
+def collect_events(job_id: str) -> None:
+    """Stream SSE events into session state only — no UI rendering."""
+    try:
+        with httpx.Client(timeout=None) as client:
+            with client.stream("GET", f"{BACKEND_URL}/triage/stream/{job_id}") as response:
+                for line in response.iter_lines():
+                    if not line or line.startswith(":"):
+                        continue
+                    if not line.startswith("data: "):
+                        continue
                     raw = line[len("data: "):]
                     try:
                         event = json.loads(raw)
@@ -53,19 +54,13 @@ def stream_events(job_id: str) -> None:
 
                     if node == "HITL" and status == "waiting":
                         st.session_state.awaiting_hitl = True
-                        placeholder.empty()
-                        render_node_progress(st.session_state.events)
-                        st.rerun()
                         return
 
                     if node == "Orchestrator" and status in ("done", "error"):
                         st.session_state.final_payload = payload
-                        placeholder.empty()
-                        render_node_progress(st.session_state.events)
                         return
-
-                    with placeholder.container():
-                        render_node_progress(st.session_state.events)
+    except Exception as e:
+        st.session_state.stream_error = str(e)
 
 
 def render_node_progress(events: list[dict]) -> None:
@@ -142,7 +137,7 @@ def render_hitl_panel(job_id: str) -> None:
                 ).raise_for_status()
                 st.session_state.awaiting_hitl = False
                 st.success("Approved! Resuming workflow…")
-                stream_events(job_id)
+                collect_events(job_id)
                 st.rerun()
             except httpx.HTTPError as e:
                 st.error(f"Approval failed: {e}")
@@ -182,17 +177,18 @@ def render_final_output(payload: dict) -> None:
     final_response = payload.get("final_response")
     github_url = payload.get("github_issue_url")
 
-    st.subheader("✅ Response")
     if final_response:
+        st.subheader("✅ Response")
         st.success(final_response)
     if github_url:
         st.markdown(f"📎 [View GitHub Issue]({github_url})")
+    if not final_response and not github_url and not reason:
+        st.info("Workflow completed.")
 
 
 def main() -> None:
     render_header()
 
-    # Initialise session state
     if "job_id" not in st.session_state:
         st.session_state.job_id = None
     if "events" not in st.session_state:
@@ -201,8 +197,12 @@ def main() -> None:
         st.session_state.awaiting_hitl = False
     if "final_payload" not in st.session_state:
         st.session_state.final_payload = None
+    if "streaming_done" not in st.session_state:
+        st.session_state.streaming_done = False
+    if "stream_error" not in st.session_state:
+        st.session_state.stream_error = None
 
-    # Input form (only shown when no active job)
+    # Input form
     if st.session_state.job_id is None:
         with st.form("triage_form"):
             message = st.text_area(
@@ -216,6 +216,8 @@ def main() -> None:
             st.session_state.events = []
             st.session_state.awaiting_hitl = False
             st.session_state.final_payload = None
+            st.session_state.streaming_done = False
+            st.session_state.stream_error = None
 
             try:
                 job_id = submit_message(message.strip())
@@ -228,28 +230,54 @@ def main() -> None:
     job_id = st.session_state.job_id
 
     if st.button("↩ New request"):
-        st.session_state.job_id = None
-        st.session_state.events = []
-        st.session_state.awaiting_hitl = False
-        st.session_state.final_payload = None
+        for key in ("job_id", "events", "awaiting_hitl", "final_payload", "streaming_done", "stream_error"):
+            st.session_state[key] = None if key in ("job_id", "final_payload", "stream_error") else ([] if key == "events" else False)
         st.rerun()
 
-    # Active job
+    # HITL waiting
     if st.session_state.awaiting_hitl:
         render_node_progress(st.session_state.events)
         render_hitl_panel(job_id)
         return
 
+    # Streaming not done yet — do it now
+    if not st.session_state.streaming_done:
+        with st.spinner("Processing your request…"):
+            collect_events(job_id)
+        st.session_state.streaming_done = True
+        st.rerun()
+        return
+
+    # Streaming done — render results
+    render_node_progress(st.session_state.events)
+
+    if st.session_state.stream_error:
+        st.error(f"Stream error: {st.session_state.stream_error}")
+
+    if st.session_state.awaiting_hitl:
+        render_hitl_panel(job_id)
+        return
+
     if st.session_state.final_payload is not None:
-        render_node_progress(st.session_state.events)
         render_final_output(st.session_state.final_payload)
         return
 
-    # Stream not yet started / in progress
-    if not st.session_state.events:
-        with st.spinner("Processing your request…"):
-            stream_events(job_id)
-        st.rerun()
+    # Fallback: poll job status
+    try:
+        r = httpx.get(f"{BACKEND_URL}/triage/jobs/{job_id}", timeout=5.0)
+        if r.status_code == 200:
+            job = r.json()
+            status = job.get("status", "")
+            if status == "complete":
+                payload = {"final_response": job.get("final_response"), "github_issue_url": job.get("github_issue_url")}
+            elif status in ("failed", "security_blocked", "spam_blocked"):
+                payload = {"reason": (job.get("error") or status).replace(" ", "_").lower()}
+            else:
+                payload = {"reason": f"unexpected_status_{status}"}
+            st.session_state.final_payload = payload
+            render_final_output(payload)
+    except httpx.HTTPError as e:
+        st.error(f"Could not fetch job result: {e}")
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ class Settings(BaseSettings):
     gemini_api_key: str
     github_token: str
     github_repo: str
-    gemini_model: str = "gemini-2.0-flash-lite"
+    gemini_model: str = "gemini-2.5-flash"
     backend_url: str = "http://localhost:8000"
     max_worker_retries: int = 3
 

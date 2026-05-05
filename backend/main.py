@@ -1,6 +1,9 @@
+import ssl
 from contextlib import asynccontextmanager
 
+import httpx
 from google import genai
+from google.genai import types
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -11,11 +14,23 @@ from integrations.github_client import GitHubClient
 from workflow.hitl_store import HITLStore
 
 
+def _make_ssl_context() -> ssl.SSLContext:
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    return ctx
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
 
-    app.state.gemini_client = genai.Client(api_key=settings.gemini_api_key)
+    ssl_ctx = _make_ssl_context()
+    async_client = httpx.AsyncClient(verify=False)
+    app.state.gemini_client = genai.Client(
+        api_key=settings.gemini_api_key,
+        http_options=types.HttpOptions(httpxAsyncClient=async_client),
+    )
     app.state.github_client = GitHubClient(
         token=settings.github_token,
         repo=settings.github_repo,
@@ -27,6 +42,7 @@ async def lifespan(app: FastAPI):
     yield
 
     await app.state.github_client.close()
+    await async_client.aclose()
 
 
 app = FastAPI(

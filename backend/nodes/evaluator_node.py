@@ -88,6 +88,7 @@ async def run_evaluator(
                 response_mime_type="application/json",
                 response_schema=EVALUATOR_RESPONSE_SCHEMA,
                 temperature=0.1,
+                thinking_config=types.ThinkingConfig(thinking_budget=0),
             ),
         )
     except Exception as e:
@@ -113,8 +114,15 @@ def _build_evaluator_prompt(
     )
 
 
+def _extract_text(response) -> str:
+    for part in (response.candidates or [{}])[0].content.parts if response.candidates else []:
+        if hasattr(part, "text") and part.text:
+            return part.text
+    return response.text or ""
+
+
 def _parse_evaluator_response(response) -> EvaluatorOutput:
-    text = response.text
+    text = _extract_text(response)
     if not text:
         raise EvaluatorException("Evaluator returned empty response")
     try:

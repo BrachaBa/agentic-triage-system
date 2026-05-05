@@ -66,6 +66,7 @@ async def run_router(job: TriageJob, client: genai.Client, model: str = "gemini-
                 response_mime_type="application/json",
                 response_schema=ROUTER_RESPONSE_SCHEMA,
                 temperature=0.1,
+                thinking_config=types.ThinkingConfig(thinking_budget=0),
             ),
         )
     except Exception as e:
@@ -76,8 +77,15 @@ async def run_router(job: TriageJob, client: genai.Client, model: str = "gemini-
     return router_output
 
 
+def _extract_text(response) -> str:
+    for part in (response.candidates or [{}])[0].content.parts if response.candidates else []:
+        if hasattr(part, "text") and part.text:
+            return part.text
+    return response.text or ""
+
+
 def _parse_router_response(response) -> RouterOutput:
-    text = response.text
+    text = _extract_text(response)
     if not text:
         raise RouterException("Router returned empty response")
     try:

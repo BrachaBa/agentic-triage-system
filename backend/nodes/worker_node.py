@@ -75,6 +75,7 @@ async def run_worker(
                 system_instruction=WORKER_SYSTEM_PROMPT,
                 response_mime_type="application/json",
                 temperature=0.3,
+                thinking_config=types.ThinkingConfig(thinking_budget=0),
             ),
         )
     except Exception as e:
@@ -110,8 +111,15 @@ def _serialize_worker_output(worker_output: Optional[WorkerOutput]) -> Optional[
     return worker_output.model_dump_json()
 
 
+def _extract_text(response) -> str:
+    for part in (response.candidates or [{}])[0].content.parts if response.candidates else []:
+        if hasattr(part, "text") and part.text:
+            return part.text
+    return response.text or ""
+
+
 def _parse_worker_response(response, category: Category) -> WorkerOutput:
-    text = response.text
+    text = _extract_text(response)
     if not text:
         raise WorkerException("Worker returned empty response")
 
