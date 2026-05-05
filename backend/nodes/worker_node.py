@@ -55,6 +55,7 @@ async def run_worker(
     job: TriageJob,
     client: genai.Client,
     evaluator_feedback: Optional[str] = None,
+    model: str = "gemini-2.0-flash-lite",
 ) -> WorkerOutput:
     job.status = JobStatus.WORKING
 
@@ -68,7 +69,7 @@ async def run_worker(
 
     try:
         response = await client.aio.models.generate_content(
-            model="gemini-2.0-flash",
+            model=model,
             contents=prompt,
             config=types.GenerateContentConfig(
                 system_instruction=WORKER_SYSTEM_PROMPT,

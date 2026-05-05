@@ -54,12 +54,12 @@ class RouterException(Exception):
     pass
 
 
-async def run_router(job: TriageJob, client: genai.Client) -> RouterOutput:
+async def run_router(job: TriageJob, client: genai.Client, model: str = "gemini-2.0-flash-lite") -> RouterOutput:
     job.status = JobStatus.ROUTING
 
     try:
         response = await client.aio.models.generate_content(
-            model="gemini-2.0-flash",
+            model=model,
             contents=job.raw_input,
             config=types.GenerateContentConfig(
                 system_instruction=ROUTER_SYSTEM_PROMPT,

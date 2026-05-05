@@ -44,7 +44,7 @@ async def _workflow_generator(
     # ── Node 1: Router ───────────────────────────────────────────────────────
     yield evt("Router", "started")
     try:
-        router_output = await run_router(job, client)
+        router_output = await run_router(job, client, model=settings.gemini_model)
     except RouterException as e:
         job.status = JobStatus.FAILED
         job.error = str(e)
@@ -78,7 +78,7 @@ async def _workflow_generator(
 
         yield evt("Worker", "started")
         try:
-            worker_output = await run_worker(job, client, evaluator_feedback)
+            worker_output = await run_worker(job, client, evaluator_feedback, model=settings.gemini_model)
         except WorkerException as e:
             job.status = JobStatus.FAILED
             job.error = str(e)
@@ -93,7 +93,7 @@ async def _workflow_generator(
 
         yield evt("Evaluator", "started")
         try:
-            evaluator_output = await run_evaluator(job, client)
+            evaluator_output = await run_evaluator(job, client, model=settings.gemini_model)
         except EvaluatorException:
             evaluator_feedback = None
             continue

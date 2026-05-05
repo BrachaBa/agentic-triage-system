@@ -68,6 +68,7 @@ class EvaluatorException(Exception):
 async def run_evaluator(
     job: TriageJob,
     client: genai.Client,
+    model: str = "gemini-2.0-flash-lite",
 ) -> EvaluatorOutput:
     job.status = JobStatus.EVALUATING
 
@@ -80,7 +81,7 @@ async def run_evaluator(
 
     try:
         response = await client.aio.models.generate_content(
-            model="gemini-2.0-flash",
+            model=model,
             contents=prompt,
             config=types.GenerateContentConfig(
                 system_instruction=EVALUATOR_SYSTEM_PROMPT,
