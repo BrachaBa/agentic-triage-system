@@ -1,17 +1,18 @@
 # Agentic Triage System
 
-A smart customer support workflow that classifies, generates, evaluates, and optionally escalates user inquiries before sending a response — powered by Gemini AI.
+A smart customer support workflow that classifies, retrieves relevant knowledge, generates, evaluates, and optionally escalates user inquiries before sending a response — powered by Gemini AI.
 
 ## How It Works
 
 ```
-[User Input] → [Router] → [Worker] → [Evaluator] → [HITL?] → [Final Output]
+[User Input] → [Router] → [RAG] → [Worker] → [Evaluator] → [HITL?] → [Final Output]
 ```
 
 | Node | Role |
 |---|---|
 | **Router** | Classifies the request (support / bug / inquiry / spam / urgent), detects prompt injection |
-| **Worker** | Generates a text reply or a structured GitHub issue |
+| **RAG** | Retrieves relevant chunks from the organizational knowledge base and attaches them to the job |
+| **Worker** | Generates a text reply or a structured GitHub issue, grounded in retrieved knowledge |
 | **Evaluator** | Peer-reviews the Worker output; sends back feedback if quality is too low |
 | **HITL** | Pauses the workflow and waits for a human to approve or reject before continuing |
 
@@ -24,7 +25,9 @@ Real-time progress is streamed to the UI via **Server-Sent Events (SSE)**.
 - **Backend:** FastAPI + Python 3.12+
 - **Frontend:** Streamlit
 - **CLI:** `cli.py` — interactive terminal client
-- **AI:** Google Gemini (`google-genai` SDK)
+- **AI:** Google Gemini (`google-genai` SDK) — router, worker, evaluator, embeddings
+- **Vector DB:** ChromaDB (persistent, local)
+- **Embeddings:** `text-embedding-004` via Gemini API
 - **GitHub integration:** REST API via `httpx`
 - **Infra:** Docker Compose (or run locally without Docker)
 
@@ -35,16 +38,32 @@ Real-time progress is streamed to the UI via **Server-Sent Events (SSE)**.
 ```
 agentic-triage-system/
 ├── backend/
-│   ├── main.py                  # FastAPI app entry point
+│   ├── main.py                  # FastAPI app entry point (inits RAG on startup)
 │   ├── config.py                # Settings from .env
+│   ├── data/                    # Organizational knowledge documents (Markdown)
+│   │   ├── refund_policy.md
+│   │   ├── product_faq.md
+│   │   ├── known_bugs.md
+│   │   ├── escalation_procedures.md
+│   │   └── sla_terms.md
 │   ├── models/
 │   │   ├── triage.py            # All Pydantic data models
 │   │   └── github.py            # GitHub issue models
 │   ├── nodes/
 │   │   ├── router_node.py       # Node 1: classify
-│   │   ├── worker_node.py       # Node 2: generate
+│   │   ├── worker_node.py       # Node 2: generate (RAG-context aware)
 │   │   ├── evaluator_node.py    # Node 3: review
-│   │   └── hitl_node.py         # Node 4: human approval
+│   │   ├── hitl_node.py         # Node 4: human approval
+│   │   └── rag_node_adapter.py  # Thin adapter — avoids circular imports
+│   ├── rag/
+│   │   ├── chunker.py           # chunk_text() — overlapping, sentence-aware
+│   │   ├── embedder.py          # embed() async + embed_sync() via text-embedding-004
+│   │   ├── store.py             # RAGSystem, ingest_data(), retrieve()
+│   │   ├── node.py              # run_rag_node() — workflow integration
+│   │   ├── pipeline.py          # answer_question() — standalone RAG pipeline
+│   │   ├── evals.py             # EVAL_QA_PAIRS + run_evals() LLM-as-judge
+│   │   ├── ingest.py            # CLI: python -m rag.ingest
+│   │   └── run_evals.py         # CLI: python -m rag.run_evals
 │   ├── workflow/
 │   │   ├── orchestrator.py      # Pipeline runner + SSE emitter
 │   │   └── hitl_store.py        # asyncio.Event pause/resume
@@ -85,14 +104,13 @@ GITHUB_TOKEN=ghp_your-token            # optional — for creating real GitHub i
 GITHUB_REPO=owner/repo-name            # optional
 ```
 
-
 ### 2. Run without Docker
 
 ```bash
 # Install dependencies
 pip install -r backend/requirements.txt -r frontend/requirements.txt
 
-# Terminal 1 — start backend
+# Terminal 1 — start backend (RAG ingestion runs automatically on startup)
 cd backend
 uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 
@@ -115,6 +133,62 @@ docker compose up --build
 
 - Frontend: http://localhost:8501
 - Backend API docs: http://localhost:8000/docs
+
+---
+
+## RAG System
+
+The RAG node retrieves relevant organizational knowledge before the Worker generates a response, so answers are grounded in company-specific policies, procedures, and known issues.
+
+### Knowledge Documents
+
+Place Markdown files in `backend/data/`. All `.md` files are automatically ingested on startup. Each file may include YAML front-matter for metadata:
+
+```markdown
+---
+title: Refund Policy
+category: policy
+---
+
+# Refund Policy
+...
+```
+
+Included out of the box:
+
+| File | Contents |
+|---|---|
+| `refund_policy.md` | Refund windows, eligibility, exclusions, processing times |
+| `product_faq.md` | Platform support, billing, account, technical questions |
+| `known_bugs.md` | Active bugs, workarounds, affected versions |
+| `escalation_procedures.md` | Tier 1–4 escalation paths, SLA for escalations |
+| `sla_terms.md` | P1–P4 priority definitions, response/resolution targets |
+
+### ChromaDB Persistence
+
+Embeddings are stored in `backend/data/chroma_db/`. On restart, ingestion is skipped if the collection already has data — startup stays fast.
+
+### Standalone Scripts
+
+```bash
+cd backend
+
+# Re-ingest all documents from data/ (force re-embed if needed)
+python -m rag.ingest
+
+# Run the eval harness (LLM-as-judge, scores 1–5 per question)
+python -m rag.run_evals
+```
+
+### RAG Configuration
+
+| Variable | Default | Description |
+|---|---|---|
+| `RAG_ENABLED` | `true` | Enable/disable the RAG node |
+| `RAG_DATA_DIR` | `data` | Directory containing `.md` knowledge files |
+| `RAG_CHROMA_DIR` | `data/chroma_db` | ChromaDB persistence path |
+| `RAG_COLLECTION_NAME` | `org_knowledge` | ChromaDB collection name |
+| `RAG_K` | `4` | Number of chunks to retrieve per query |
 
 ---
 
@@ -143,6 +217,10 @@ Job ID: abc-123
 ✅  [Router] DONE
      category: bug
      confidence: 0.95
+⏳  [RAG] STARTED
+✅  [RAG] DONE
+     chunks_retrieved: 4
+     sources: ['known_bugs.md', 'product_faq.md', ...]
 ⏳  [Worker] STARTED
 ✅  [Worker] DONE
      content_type: github_issue
@@ -178,13 +256,13 @@ A bug report has been filed: https://github.com/owner/repo/issues/42
 ```json
 {
   "job_id": "abc-123",
-  "node": "Router",
+  "node": "RAG",
   "status": "done",
-  "payload": { "category": "bug", "confidence": 0.95 }
+  "payload": { "chunks_retrieved": 4, "sources": ["refund_policy.md"] }
 }
 ```
 
-`node` values: `Router` | `Worker` | `Evaluator` | `HITL` | `Orchestrator`  
+`node` values: `Router` | `RAG` | `Worker` | `Evaluator` | `HITL` | `Orchestrator`  
 `status` values: `started` | `done` | `retry` | `waiting` | `error`
 
 ---
@@ -247,8 +325,13 @@ Tests are fully mocked — no API keys required.
 | Variable | Required | Default | Description |
 |---|---|---|---|
 | `GEMINI_API_KEY` | Yes | — | Google Gemini API key |
-| `GEMINI_MODEL` | No | `gemini-2.5-flash` | Gemini model to use |
+| `GEMINI_MODEL` | No | `gemini-2.5-flash` | Gemini model for all LLM calls |
 | `GITHUB_TOKEN` | No | — | GitHub personal access token (`issues: write`) |
 | `GITHUB_REPO` | No | — | Target repo in `owner/repo` format |
 | `BACKEND_URL` | No | `http://localhost:8000` | Backend URL for the frontend |
 | `MAX_WORKER_RETRIES` | No | `3` | Max Worker→Evaluator retry cycles |
+| `RAG_ENABLED` | No | `true` | Enable/disable the RAG node |
+| `RAG_DATA_DIR` | No | `data` | Directory containing knowledge `.md` files |
+| `RAG_CHROMA_DIR` | No | `data/chroma_db` | ChromaDB persistence path |
+| `RAG_COLLECTION_NAME` | No | `org_knowledge` | ChromaDB collection name |
+| `RAG_K` | No | `4` | Number of chunks retrieved per query |

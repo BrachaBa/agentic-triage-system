@@ -84,11 +84,12 @@ class TriageJob(BaseModel):
     final_response: Optional[str] = None
     github_issue_url: Optional[str] = None
     error: Optional[str] = None
+    rag_context: Optional[list[dict]] = None
 
 
 class SSEEvent(BaseModel):
     job_id: str
-    node: Literal["Router", "Worker", "Evaluator", "HITL", "Orchestrator"]
+    node: Literal["Router", "Worker", "Evaluator", "HITL", "Orchestrator", "RAG"]
     status: Literal["started", "done", "retry", "waiting", "error"]
     payload: Optional[dict] = None
 

@@ -26,8 +26,9 @@ def run_triage_workflow(
     hitl_store: HITLStore,
     github_client: GitHubClient,
     settings: Settings,
+    rag_system=None,
 ) -> AsyncGenerator[SSEEvent, None]:
-    return _workflow_generator(job, client, hitl_store, github_client, settings)
+    return _workflow_generator(job, client, hitl_store, github_client, settings, rag_system)
 
 
 async def _workflow_generator(
@@ -36,6 +37,7 @@ async def _workflow_generator(
     hitl_store: HITLStore,
     github_client: GitHubClient,
     settings: Settings,
+    rag_system=None,
 ) -> AsyncGenerator[SSEEvent, None]:
 
     def evt(node, status, payload=None) -> SSEEvent:
@@ -69,6 +71,16 @@ async def _workflow_generator(
         job.status = JobStatus.SPAM_BLOCKED
         yield evt("Orchestrator", "done", {"reason": "spam_blocked"})
         return
+
+    # ── Node 1.5: RAG ────────────────────────────────────────────────────────
+    if rag_system is not None:
+        yield evt("RAG", "started")
+        from nodes.rag_node_adapter import run_rag_node
+        rag_chunks = await run_rag_node(job, rag_system)
+        yield evt("RAG", "done", {
+            "chunks_retrieved": len(rag_chunks),
+            "sources": [c.get("source") for c in rag_chunks],
+        })
 
     # ── Nodes 2+3: Worker → Evaluator retry loop ─────────────────────────────
     evaluator_feedback: Optional[str] = None

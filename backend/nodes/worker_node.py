@@ -65,6 +65,7 @@ async def run_worker(
         category=category,
         previous_response=_serialize_worker_output(job.worker_output),
         feedback=evaluator_feedback,
+        rag_context=job.rag_context,
     )
 
     try:
@@ -92,8 +93,20 @@ def _build_worker_prompt(
     category: Category,
     previous_response: Optional[str],
     feedback: Optional[str],
+    rag_context: Optional[list[dict]] = None,
 ) -> str:
-    prompt = f"Category: {category.value}\n\nUser message: {raw_input}"
+    if rag_context:
+        context_block = "\n\n".join(
+            f"[Source: {c.get('source', 'unknown')}]\n{c['text']}"
+            for c in rag_context
+        )
+        prompt = (
+            f"Category: {category.value}\n\n"
+            f"RELEVANT ORGANIZATIONAL KNOWLEDGE:\n{context_block}\n\n"
+            f"User message: {raw_input}"
+        )
+    else:
+        prompt = f"Category: {category.value}\n\nUser message: {raw_input}"
 
     if previous_response and feedback:
         prompt += (

@@ -16,7 +16,7 @@ st.set_page_config(
 def render_header() -> None:
     st.title("🎯 Agentic Triage System")
     st.caption(
-        "Smart customer support workflow: classify → generate → review → (human approval) → respond"
+        "Smart customer support workflow: classify → retrieve knowledge → generate → review → (human approval) → respond"
     )
     st.divider()
 
@@ -68,7 +68,7 @@ def render_node_progress(events: list[dict]) -> None:
         return
 
     st.subheader("Workflow Progress")
-    node_order = ["Router", "Worker", "Evaluator", "HITL", "Orchestrator"]
+    node_order = ["Router", "RAG", "Worker", "Evaluator", "HITL", "Orchestrator"]
     node_data: dict[str, list[dict]] = {n: [] for n in node_order}
 
     for evt in events:
@@ -98,9 +98,16 @@ def render_node_progress(events: list[dict]) -> None:
 
             payload = last.get("payload") or {}
             if payload:
-                for k, v in payload.items():
-                    if v is not None:
-                        st.caption(f"{k}: {v}")
+                if node == "RAG" and last["status"] == "done":
+                    st.caption(f"chunks: {payload.get('chunks_retrieved', 0)}")
+                    sources = payload.get("sources") or []
+                    unique_sources = sorted(set(s for s in sources if s))
+                    if unique_sources:
+                        st.caption("sources: " + ", ".join(unique_sources))
+                else:
+                    for k, v in payload.items():
+                        if v is not None:
+                            st.caption(f"{k}: {v}")
 
 
 def render_hitl_panel(job_id: str) -> None:

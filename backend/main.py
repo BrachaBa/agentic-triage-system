@@ -12,6 +12,11 @@ from api.routes_triage import router as triage_router
 from config import get_settings
 from integrations.github_client import GitHubClient
 from workflow.hitl_store import HITLStore
+from dotenv import load_dotenv
+load_dotenv()
+
+import logging
+logger = logging.getLogger(__name__)
 
 
 def _make_ssl_context() -> ssl.SSLContext:
@@ -38,6 +43,32 @@ async def lifespan(app: FastAPI):
     app.state.hitl_store = HITLStore()
     app.state.job_store: dict = {}
     app.state.event_queues: dict = {}
+
+    # ── RAG system (optional) ─────────────────────────────────────────────────
+    if settings.rag_enabled:
+        try:
+            from pathlib import Path
+            from rag.store import ingest_data
+
+            data_dir = Path(settings.rag_data_dir)
+            docs = [
+                {"source": p.name, "text": p.read_text(encoding="utf-8")}
+                for p in sorted(data_dir.glob("*.md"))
+            ]
+            if docs:
+                rag = ingest_data(
+                    docs,
+                    app.state.gemini_client,
+                    collection_name=settings.rag_collection_name,
+                    persist_dir=settings.rag_chroma_dir,
+                )
+                rag.k = settings.rag_k
+                app.state.rag_system = rag
+                logger.info("RAG system ready (%d chunks)", rag.collection.count())
+            else:
+                logger.warning("RAG enabled but no .md files found in %s", data_dir)
+        except Exception as exc:
+            logger.error("RAG initialisation failed: %s", exc, exc_info=True)
 
     yield
 

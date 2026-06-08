@@ -38,3 +38,6 @@ htmlcov/
 .vscode/
 .idea/
 *.swp
+
+# ChromaDB persistent store (generated at runtime)
+backend/data/chroma_db/

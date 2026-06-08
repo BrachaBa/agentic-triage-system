@@ -20,10 +20,11 @@ async def _run_workflow_and_queue(
     hitl_store: HITLStore,
     github_client: GitHubClient,
     settings: Settings,
+    rag_system=None,
 ) -> None:
     try:
         generator = run_triage_workflow(
-            job, gemini_client, hitl_store, github_client, settings
+            job, gemini_client, hitl_store, github_client, settings, rag_system
         )
         async for event in generator:
             await queue.put(event)
@@ -61,6 +62,7 @@ async def submit_triage(
         request.app.state.hitl_store,
         request.app.state.github_client,
         settings,
+        getattr(request.app.state, "rag_system", None),
     )
 
     return TriageResponse(

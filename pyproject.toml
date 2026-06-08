@@ -1,0 +1,13 @@
+[project]
+name = "agentic-triage-system"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "python-dotenv",
+    "langchain-google-genai",
+    "langgraph",
+    "google-genai>=1.75.0",
+    "langsmith>=0.8.5",
+]
